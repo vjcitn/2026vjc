@@ -1,0 +1,511 @@
+---
+title: "Introduction to Machine Learning: Evaluating Algorithms"
+output: learnr::tutorial
+runtime: shiny_prerendered
+description: >
+  A ~30 minute tutorial covering the basic vocabulary of machine learning
+  (training/test sets, supervised learning) and performance metrics
+  (accuracy, confusion matrix, sensitivity, specificity, F1, ROC/PR
+  curves, prevalence, and MSE), using the heights dataset from dslabs.
+---
+
+```{r setup, include=FALSE}
+library(learnr)
+library(caret)
+library(dslabs)
+library(tidyverse)
+library(ggbeeswarm)
+knitr::opts_chunk$set(echo = FALSE)
+tutorial_options(exercise.timelimit = 60)
+
+data(heights)
+names(heights) <- c("y", "x")
+
+set.seed(2010)
+train_ind <- createDataPartition(heights$y, p = 0.5, list = FALSE)
+train_set <- heights[train_ind, ]
+test_set  <- heights[-train_ind, ]
+```
+
+## Welcome
+
+This module accompanies two chapters of the book: **Machine Learning**
+(the introduction) and **Performance Metrics**. It should take about
+30 minutes.
+
+You will:
+
+- Review the basic vocabulary of supervised machine learning.
+- Build and evaluate a simple sex-prediction algorithm from height.
+- Practice computing and interpreting accuracy, sensitivity,
+  specificity, $F_1$, ROC/precision-recall trade-offs, prevalence
+  effects, and mean squared error.
+
+Throughout, `heights` has already been loaded and renamed so that
+`heights$y` is the outcome (`Female`/`Male`) and `heights$x` is height
+in inches. A training/test split (`train_set`, `test_set`, 50/50,
+`set.seed(2010)`) is also already in your environment for the
+exercises below — you do not need to recreate it.
+
+## Exploring the heights data
+
+Before building any prediction rule, it helps to simply look at the
+data. A beeswarm plot shows every individual point while avoiding the
+overplotting of a simple strip chart, which makes it a good tool for
+visualizing a single continuous variable such as height.
+
+Here is the overall distribution of height, ignoring sex:
+
+```{r beeswarm-overall, fig.width=6, fig.height=3}
+heights |>
+  ggplot(aes(x = "All students", y = x)) +
+  geom_beeswarm(cex = 0.6, alpha = 0.6) +
+  labs(x = NULL, y = "Height (inches)",
+       title = "Height distribution, all students")
+```
+
+Now the same data, stratified by sex:
+
+```{r beeswarm-by-sex, fig.width=6, fig.height=4}
+heights |>
+  ggplot(aes(x = y, y = x, color = y)) +
+  geom_beeswarm(cex = 0.6, alpha = 0.7, show.legend = FALSE) +
+  labs(x = "Sex", y = "Height (inches)",
+       title = "Height distribution, stratified by sex")
+```
+
+```{r q-beeswarm-overlap}
+question(
+  "Comparing the overall beeswarm plot to the sex-stratified one, what do you notice about the two height distributions?",
+  answer("They are identical; sex carries no information about height.", message = "Look again at the stratified plot — the two groups are centered at different heights."),
+  answer("Female and Male heights are centered at different values but still show considerable overlap, so height alone will not separate the groups perfectly.", correct = TRUE),
+  answer("The distributions are perfectly separated, with no overlap at all between the sexes.", message = "There is a visible overlap region in the stratified plot; a simple cutoff will misclassify some individuals."),
+  answer("The overall plot shows more variability than either of the stratified groups.", message = "Compare the spread: the overall distribution pools both groups, which is at least as spread out as either group's own variability."),
+  allow_retry = TRUE
+)
+```
+
+This partial overlap is exactly why no cutoff rule based on height
+alone will achieve perfect accuracy, and it sets up the question we
+tackle next: how do we quantify "how good" an imperfect prediction
+rule is?
+
+## Basic vocabulary
+
+### Conceptual check
+
+```{r q-supervised}
+question(
+  "In supervised machine learning, what distinguishes the training set from the test set?",
+  answer("The training set has more observations than the test set.", message = "This is common but not the defining difference."),
+  answer("For the training set we know the outcomes and use them to build the algorithm; for the test set we pretend not to know the outcomes until it is time to evaluate.", correct = TRUE),
+  answer("The training set contains only the predictors; the test set contains only the outcomes.", message = "Both sets contain predictors and outcomes."),
+  answer("There is no real difference; the names are interchangeable.", message = "The distinction is central to avoiding overfitting."),
+  allow_retry = TRUE
+)
+```
+
+```{r q-overfitting}
+question(
+  "Why is it important to pick a cutoff (or tune a model) using only the training set, and not the test set?",
+  answer("Because the test set is usually smaller.", message = "Size isn't the issue here."),
+  answer("Because using the test set to tune choices and then evaluating on the same test set leads to an overly optimistic, overfit assessment of performance.", correct = TRUE),
+  answer("Because caret functions do not work on test sets.", message = "caret functions work fine on test sets; the issue is methodological."),
+  answer("It actually does not matter which set you use for tuning.", message = "It matters a great deal — this is the core idea behind the training/test split."),
+  allow_retry = TRUE
+)
+```
+
+## Overall accuracy
+
+Let's start with the simplest possible algorithm: guessing. Then
+we'll try a height cutoff rule and compare.
+
+### Exercise: guessing
+
+Fill in the blanks to generate a random guess for each observation in
+`test_set`, and then compute the proportion of correct guesses
+(overall accuracy).
+
+```{r guess-exercise, exercise = TRUE}
+set.seed(1)
+y_hat <- factor(sample(c("Female", "Male"), ___(test_set), replace = TRUE))
+mean(y_hat == ___$y)
+```
+
+```{r guess-exercise-hint}
+# nrow() gives the number of rows in test_set.
+# The outcome column in test_set is called y.
+```
+
+```{r guess-exercise-solution}
+set.seed(1)
+y_hat <- factor(sample(c("Female", "Male"), nrow(test_set), replace = TRUE))
+mean(y_hat == test_set$y)
+```
+
+```{r q-guess-accuracy}
+question(
+  "Roughly what accuracy should pure guessing between two equally-likely labels achieve?",
+  answer("About 0%"),
+  answer("About 50%", correct = TRUE),
+  answer("About 80%"),
+  answer("Exactly 100%"),
+  allow_retry = TRUE
+)
+```
+
+### Exercise: a height cutoff rule
+
+Now use the training set to pick a cutoff: predict `"Female"` when
+height is less than two standard deviations below the average male
+height, i.e. `mean(x) - 2*sd(x)`, computed **on the training set**.
+Fill in the blanks.
+
+```{r cutoff-exercise, exercise = TRUE}
+cutoff <- with(train_set, mean(x) - 2 * sd(x))
+y_hat <- factor(ifelse(test_set$x ___ cutoff, "Female", "Male"))
+mean(___ == test_set$y)
+```
+
+```{r cutoff-exercise-hint}
+# We predict Female when height is LESS THAN OR EQUAL TO the cutoff.
+# Compare your predictions (y_hat) to the true outcome.
+```
+
+```{r cutoff-exercise-solution}
+cutoff <- with(train_set, mean(x) - 2 * sd(x))
+y_hat <- factor(ifelse(test_set$x <= cutoff, "Female", "Male"))
+mean(y_hat == test_set$y)
+```
+
+```{r q-cutoff-vs-guess}
+question(
+  "Compared to guessing, how does the height-cutoff rule's accuracy change, and why?",
+  answer("It goes down, because adding a predictor can only hurt performance."),
+  answer("It goes up to around 0.8, because height carries real information about sex.", correct = TRUE),
+  answer("It stays at 0.5, because the cutoff was chosen arbitrarily."),
+  answer("It goes to exactly 1.0, because height perfectly determines sex."),
+  allow_retry = TRUE
+)
+```
+
+## The confusion matrix
+
+Overall accuracy can hide important imbalances. Let's build a
+confusion matrix for the cutoff rule and look at sex-specific
+performance.
+
+### Exercise: confusion matrix
+
+Fill in the blanks to compute the confusion matrix using `caret`'s
+`confusionMatrix()`, with `y_hat` as the data and the true test-set
+outcome as the reference.
+
+```{r cm-exercise-setup}
+cutoff <- with(train_set, mean(x) - 2 * sd(x))
+y_hat <- factor(ifelse(test_set$x <= cutoff, "Female", "Male"))
+```
+
+```{r cm-exercise, exercise = TRUE, exercise.setup = "cm-exercise-setup"}
+cm <- confusionMatrix(data = ___, reference = ___)
+cm$table
+cm$byClass[c("Sensitivity", "Specificity")]
+cm$byClass["Prevalence"]
+```
+
+```{r cm-exercise-hint}
+# data = your predicted factor
+# reference = the true outcome factor, which is test_set$y
+```
+
+```{r cm-exercise-solution}
+cm <- confusionMatrix(data = y_hat, reference = test_set$y)
+cm$table
+cm$byClass[c("Sensitivity", "Specificity")]
+cm$byClass["Prevalence"]
+```
+
+### Conceptual checks
+
+```{r q-sensitivity-def}
+question(
+  "Sensitivity (true positive rate) is best described as:",
+  answer("The proportion of predicted positives that are actually positive.", message = "That describes precision / PPV, not sensitivity."),
+  answer("The proportion of actual positives that are correctly predicted positive.", correct = TRUE),
+  answer("The proportion of actual negatives that are correctly predicted negative.", message = "That is specificity."),
+  answer("The overall proportion of correct predictions.", message = "That is overall accuracy."),
+  allow_retry = TRUE
+)
+```
+
+```{r q-prevalence-puzzle}
+question(
+  "In the heights example, overall accuracy was fairly high even though sensitivity (for Female) was low. What explains this apparent paradox?",
+  answer("Overall accuracy is computed differently from sensitivity and specificity, so no real comparison is possible.", message = "Accuracy is in fact a weighted combination of sensitivity and specificity, weighted by prevalence."),
+  answer("Prevalence of the positive class (Female) was low, so poor performance on females barely affects the overall proportion correct, which is dominated by the more prevalent class (Male).", correct = TRUE),
+  answer("The confusion matrix function has a bug that inflates accuracy.", message = "No bug — this is a real statistical phenomenon driven by prevalence."),
+  answer("Sensitivity was actually high, not low, in this example.", message = "Re-check: sensitivity for Female was noticeably lower than specificity for Male."),
+  allow_retry = TRUE
+)
+```
+
+## Balanced accuracy and the $F_1$ score
+
+A one-number summary that treats sensitivity and specificity (or
+precision and recall) more symmetrically is often preferred to plain
+accuracy. Because precision and recall are rates, it is more
+appropriate to average them with a *harmonic* mean rather than a
+simple arithmetic mean. The $F_1$-score is defined as the harmonic
+average of precision and recall:
+
+$$
+F_1 = \frac{1}{\frac{1}{2}\left(\frac{1}{\text{recall}} +
+\frac{1}{\text{precision}}\right)}
+= 2 \times \frac{\text{precision} \cdot \text{recall}}
+{\text{precision} + \text{recall}}.
+$$
+
+In some applications, false negatives and false positives do not cost
+the same. For example, in screening for a plane malfunction, missing
+a real malfunction (a false negative) is far more costly than a false
+alarm (a false positive), so we may want to weigh sensitivity more
+heavily than specificity. The $F_1$-score can be generalized to allow
+this by introducing a weight $\beta$, which represents how much more
+important sensitivity (recall) is relative to specificity
+(precision). This gives the weighted harmonic average:
+
+$$
+F_\beta = \frac{1}{\dfrac{\beta^2}{1+\beta^2}\dfrac{1}{\text{recall}} +
+\dfrac{1}{1+\beta^2}\dfrac{1}{\text{precision}}}.
+$$
+
+Setting $\beta = 1$ recovers the ordinary $F_1$-score. Choosing
+$\beta > 1$ weighs recall (sensitivity) more heavily than precision,
+while $\beta < 1$ weighs precision more heavily. The `F_meas` function
+in the **caret** package computes this summary, with the `beta`
+argument defaulting to 1.
+
+### Exercise: tuning by $F_1$ instead of accuracy
+
+Fill in the blanks to compute the $F_1$ score (`F_meas`) on the
+**training set** for a range of cutoffs, then find the cutoff that
+maximizes it.
+
+```{r f1-exercise, exercise = TRUE}
+cutoffs <- seq(61, 70)
+F_1 <- sapply(cutoffs, function(cutoff) {
+  y_hat <- factor(ifelse(train_set$x <= cutoff, "Female", "Male"))
+  F_meas(___, train_set$y)
+})
+best_cutoff <- cutoffs[which.max(___)]
+best_cutoff
+```
+
+```{r f1-exercise-hint}
+# F_meas takes the predicted factor first, then the reference factor.
+# which.max() tells you the INDEX of the largest value in a vector;
+# use it on the F_1 vector you just computed.
+```
+
+```{r f1-exercise-solution}
+cutoffs <- seq(61, 70)
+F_1 <- sapply(cutoffs, function(cutoff) {
+  y_hat <- factor(ifelse(train_set$x <= cutoff, "Female", "Male"))
+  F_meas(y_hat, train_set$y)
+})
+best_cutoff <- cutoffs[which.max(F_1)]
+best_cutoff
+```
+
+```{r q-f1-def}
+question(
+  "The F1 score is the harmonic average of which two quantities?",
+  answer("Accuracy and prevalence"),
+  answer("Sensitivity (recall) and specificity"),
+  answer("Precision and recall", correct = TRUE),
+  answer("TPR and FPR"),
+  allow_retry = TRUE
+)
+```
+
+```{r q-fbeta}
+question(
+  "In airplane-malfunction screening, missing a real malfunction (false negative) is far worse than a false alarm (false positive). The text describes adapting $F_1$ with a weight $\\beta$ representing how much more important sensitivity is than specificity. To reflect this, you should:",
+  answer("Set beta to weight sensitivity (recall) much more heavily than specificity/precision.", correct = TRUE),
+  answer("Set beta to weight specificity much more heavily than sensitivity.", message = "That would be appropriate when false positives are the more costly error, e.g. wrongly convicting someone."),
+  answer("Beta has no effect on how sensitivity and specificity are weighted."),
+  answer("Use overall accuracy instead, since it already accounts for costs of errors."),
+  allow_retry = TRUE
+)
+```
+
+## ROC and precision-recall curves
+
+Instead of fixing one cutoff, we can sweep across many cutoffs and
+plot the resulting trade-off between metrics.
+
+```{r roc-plot, fig.width=6, fig.height=4}
+cutoffs <- c(50, seq(60, 75), 80)
+tmp <- map_df(cutoffs, function(x) {
+  y_hat <- factor(ifelse(test_set$x <= x, "Female", "Male"), levels = c("Female", "Male"))
+  tibble(cutoff = x,
+         FPR = 1 - specificity(y_hat, test_set$y),
+         TPR = sensitivity(y_hat, test_set$y))
+})
+tmp |>
+  ggplot(aes(FPR, TPR, label = cutoff)) +
+  geom_line() + geom_point() +
+  geom_abline(lty = 2, color = "gray") +
+  labs(x = "FPR = 1 - specificity", y = "TPR = sensitivity",
+       title = "ROC curve for the height-cutoff rule")
+```
+
+```{r q-roc-axes}
+question(
+  "What is plotted on the x- and y-axes of a standard ROC curve?",
+  answer("x = precision, y = recall"),
+  answer("x = prevalence, y = accuracy"),
+  answer("x = false positive rate (1 - specificity), y = true positive rate (sensitivity)", correct = TRUE),
+  answer("x = cutoff value, y = F1 score"),
+  allow_retry = TRUE
+)
+```
+
+```{r q-roc-guessing}
+question(
+  "A classifier that guesses completely at random (ignoring the predictor) will trace out, on an ROC curve, approximately:",
+  answer("The diagonal identity line from (0,0) to (1,1).", correct = TRUE),
+  answer("A curve that bows sharply toward the top-left corner."),
+  answer("A single point at (0,1)."),
+  answer("A curve that bows toward the bottom-right corner."),
+  allow_retry = TRUE
+)
+```
+
+```{r q-roc-vs-pr}
+question(
+  "Why might a precision-recall curve be preferred over an ROC curve when prevalence is very low (e.g., a rare disease)?",
+  answer("ROC curves cannot be computed when prevalence is low.", message = "ROC curves can always be computed; the issue is about what they fail to show."),
+  answer("Precision explicitly depends on prevalence, so a precision-recall curve reveals degradation (e.g. many false positives among positive calls) that TPR/FPR alone would not show.", correct = TRUE),
+  answer("Precision-recall curves require fewer data points than ROC curves."),
+  answer("There is no meaningful difference between the two types of curves."),
+  allow_retry = TRUE
+)
+```
+
+## Prevalence matters in practice
+
+Consider a disease-screening algorithm with TPR = 0.99 and TNR = 0.99,
+developed on a balanced study sample (50% prevalence), but the disease
+affects only about 0.5% of the general population.
+
+```{r prevalence-plot, fig.width=6, fig.height=4}
+tpr <- 0.99; fpr <- 0.01
+prevalence <- seq(0, 1, length.out = 100)
+data.frame(Prevalence = prevalence,
+           Precision = tpr * prevalence / (tpr * prevalence + fpr * (1 - prevalence))) |>
+  ggplot(aes(Prevalence, Precision)) +
+  geom_line() +
+  labs(title = "Precision as a function of prevalence",
+       subtitle = "when TPR = 0.99 and TNR = 0.99")
+```
+
+```{r q-prevalence-precision}
+question(
+  "Using Bayes' rule, Precision = TPR * Prevalence / (TPR * Prevalence + FPR * (1 - Prevalence)). With TPR = 0.99, FPR = 0.01, and Prevalence = 0.005, the precision is closest to:",
+  answer("0.99"),
+  answer("0.66"),
+  answer("0.33", correct = TRUE),
+  answer("0.01"),
+  allow_retry = TRUE
+)
+```
+
+```{r q-prevalence-lesson}
+question(
+  "What is the main practical lesson from this example?",
+  answer("High sensitivity and specificity on a balanced training sample guarantee good real-world performance regardless of prevalence.", message = "This is exactly the mistake the example warns against."),
+  answer("Even with excellent TPR and TNR, if the positive class is rare in the deployment population, precision can be much lower than it appeared during development — so it's important to consider the prevalence of the deployment setting.", correct = TRUE),
+  answer("Precision is unaffected by prevalence; only sensitivity and specificity depend on it.", message = "It's precision (PPV) that is prevalence-dependent; TPR and TNR are not."),
+  answer("The algorithm should simply be retrained on an unbalanced sample to fix this issue."),
+  allow_retry = TRUE
+)
+```
+
+## Mean squared error
+
+Accuracy-based metrics only make sense for categorical outcomes. For
+continuous outcomes, we instead define a loss function, most commonly
+squared loss, and summarize it by the mean squared error (MSE) — or
+its square root, RMSE.
+
+### Exercise: computing RMSE
+
+Suppose `y` is a vector of true continuous outcomes and `y_hat` is a
+vector of predictions. Fill in the blanks to compute the RMSE.
+
+```{r rmse-setup}
+set.seed(123)
+y <- rnorm(50, mean = 70, sd = 4)
+y_hat <- y + rnorm(50, mean = 0, sd = 2)
+```
+
+```{r rmse-exercise, exercise = TRUE, exercise.setup = "rmse-setup"}
+mse <- mean((___ - ___)^2)
+rmse <- ___(mse)
+rmse
+```
+
+```{r rmse-exercise-hint}
+# MSE averages the SQUARED differences between predictions and true values.
+# RMSE is the square root of MSE: use sqrt().
+```
+
+```{r rmse-exercise-solution}
+mse <- mean((y_hat - y)^2)
+rmse <- sqrt(mse)
+rmse
+```
+
+```{r q-mse-binary}
+question(
+  "If the outcome is binary (0/1) and predictions are also 0/1, the mean squared error is numerically equivalent to:",
+  answer("Sensitivity"),
+  answer("One minus accuracy", correct = TRUE),
+  answer("Specificity"),
+  answer("The F1 score"),
+  allow_retry = TRUE
+)
+```
+
+```{r q-rmse-why}
+question(
+  "Why do practitioners often report RMSE rather than MSE?",
+  answer("RMSE is always smaller than MSE, so it looks better in reports.", message = "Not the real reason, and not always true (it's only smaller when MSE > 1)."),
+  answer("RMSE is in the same units as the original outcome, making it easier to interpret.", correct = TRUE),
+  answer("RMSE and MSE are the same thing, just different names."),
+  answer("RMSE avoids the overfitting problem entirely."),
+  allow_retry = TRUE
+)
+```
+
+## Wrap-up
+
+You've now covered the core vocabulary and tools for evaluating
+machine learning algorithms:
+
+- Training vs. test sets, and why tuning must stay on the training set.
+- Overall accuracy, and its blind spots.
+- The confusion matrix, sensitivity, and specificity.
+- Balanced accuracy and the $F_1$ (and $F_\beta$) score for one-number
+  summaries that account for class imbalance or asymmetric costs.
+- ROC and precision-recall curves for comparing algorithms across the
+  full range of cutoffs.
+- Why prevalence in the deployment population can change precision
+  dramatically even when sensitivity and specificity stay fixed.
+- Mean squared error (and RMSE) as a loss-based metric for continuous
+  outcomes.
+
+These ideas form the foundation for the cross-validation and
+resampling methods covered later in the book.
