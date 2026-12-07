@@ -1,0 +1,420 @@
+---
+title: "Cross-validation and the bias-variance tradeoff"
+keywords: "Machine Learning"
+date: "2026-12-07"
+---
+
+## Goals
+
+By the end you should be able to
+
+1. say what bias, variance and irreducible error are, and compute them;
+2. explain why training error cannot be used to choose model complexity;
+3. compute leave-one-out error, and explain why least squares needs only one
+   fit to do it;
+4. use V-fold cross-validation to choose assess complexity
+
+Put `outbreaks.csv` in the same directory as this file.
+
+## The data
+
+```{r}
+#| message: false
+library(mgcv)
+library(splines)
+d <- read.csv("outbreaks.csv")
+d$year  <- as.integer(substr(d$month_date, 1, 4))
+d$month <- as.integer(substr(d$month_date, 6, 7))
+d$t     <- seq_len(nrow(d))
+d$y     <- sqrt(d$n)
+n_obs   <- nrow(d)
+```
+
+```{r basicdat}
+#| fig-width: 9
+#| fig-height: 3.5
+plot(d$t, d$n, xlab = "months since Dec 2008", ylab = "outbreaks")
+```
+
+We will model the mean 
+value of $y = \sqrt{n}$, where $n$ is the vector of outbreak
+counts, by least squares. The square root transformation is used to "stabilize
+the variance" of counts.
+
+## A family of models
+
+Use a linear trend plus $K$ pairs of "harmonics": see [this paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC7068504/) for an overview of this approach.  The model formalism is:
+
+$$ y_t = \beta_0 + \beta_1 t + \sum_{k=1}^{K}
+   \left[a_k \cos(2\pi k m_t/12) + b_k \sin(2\pi k m_t/12)\right] + e_t $$
+
+where $m_t$ is the month. $K$ controls complexity.
+
+```{r designset}
+harmonic_X <- function(K) {
+  X <- cbind(1, d$t / 12)
+  for (k in seq_len(K)) {
+    X <- cbind(X, cos(2 * pi * k * d$month / 12))
+    if (k < 6) X <- cbind(X, sin(2 * pi * k * d$month / 12))
+  }
+  X
+}
+
+# least squares: solve (X'X) beta = X'y
+beta_hat <- function(X, y) solve(crossprod(X), crossprod(X, y))
+fitted_ls <- function(X, y) drop(X %*% beta_hat(X, y))
+```
+
+```{r viz3}
+#| fig-width: 9
+#| fig-height: 6
+par(mfrow = c(3, 1), mar = c(4, 4, 2, 1))
+for (K in c(0, 3, 6)) {
+  plot(d$t, d$y, pch = 16, cex = 0.6, xlab = "month index", ylab = "sqrt(n)",
+       main = paste("K =", K))
+  lines(d$t, fitted_ls(harmonic_X(K), d$y), col = 2, lwd = 2)
+}
+```
+
+## Training error is optimistic
+
+You know the least squares estimator
+
+$$ \hat\beta = (X^TX)^{-1}X^Ty . $$
+
+The *training error* is the mean squared residual,
+$\frac1n \sum_i (y_i - x_i^T\hat\beta)^2$, where $x_i^T$ is row $i$ of $X$.
+
+```{r}
+train_error <- function(X) mean((d$y - fitted_ls(X, d$y))^2)
+Ks    <- 0:6
+train <- sapply(Ks, function(K) train_error(harmonic_X(K)))
+round(setNames(train, paste0("K=", Ks)), 3)
+```
+
+Training error can only fall as $K$ grows: each model contains the one before,
+so least squares can always do at least as well. It cannot tell us when to stop.
+The trouble is that $y_i$ is used to build the very prediction it is compared
+with.
+
+## Cross-validation
+
+These [slides](https://vjcitn.github.io/2026vjc/slides/ml/42-resampling-methods.html) have a
+useful visualization of the cross-validation process.  This is a "computer intensive"
+method in general -- divide the data into $V$ chunks, leave out a chunk, fit on the remainder,
+then predict on the left-out chunk.  Do this $V$ times, recording the prediction errors
+for the left-out chunks.
+
+## Leave-one-out cross-validation
+
+For $n$ observations, if $V = n$, in $V$-fold cross-validation
+we predict each observation from a model that has not seen it. Let
+$\hat\beta_{(i)}$ be the estimate computed with row $i$ deleted:
+
+$$ \hat\beta_{(i)} = (X_{(i)}^TX_{(i)})^{-1}X_{(i)}^Ty_{(i)}, \qquad
+   \mathrm{LOO} = \frac1n \sum_{i=1}^n
+   \left(y_i - x_i^T\hat\beta_{(i)}\right)^2 . $$
+
+The definition is also an algorithm: delete, fit, predict, repeat.
+
+```{r}
+loo_brute <- function(X, y = d$y) {
+  e <- sapply(seq_along(y), function(i) {
+    b <- beta_hat(X[-i, , drop = FALSE], y[-i])
+    y[i] - sum(X[i, ] * b)
+  })
+  mean(e^2)
+}
+loo <- sapply(Ks, function(K) loo_brute(harmonic_X(K)))
+knitr::kable(data.frame(K = Ks, train = train, loo = loo), digits = 3)
+```
+
+LOO error falls and then rises. It took `r n_obs` fits for each value of $K$.
+
+### The hat matrix
+
+Substitute $\hat\beta$ into the fitted values:
+
+$$ \hat y = X\hat\beta = \underbrace{X(X^TX)^{-1}X^T}_{H}\, y . $$
+
+$H$ is $n \times n$ and is called the **hat matrix**, because it puts the hat on
+$y$. It depends on $X$ but not on $y$. 
+
+Note that the demonstration of idempotence of the hat matrix is simple.
+
+$$
+H = X(X^TX)^{-1}X^T
+$$
+$$
+HH = X(X^TX)^{-1}X^T X(X^TX)^{-1}X^T
+$$
+The middle factors clearly cancel, leaving $H$.
+
+Row $i$ of $H$ tells how observation $i$
+contributes to fitted value $i$:
+
+$$ \hat y_i = \sum_{j=1}^n H_{ij}\, y_j . $$
+
+The diagonal element $H_{ii}$ is the weight that $y_i$ gets in its own fitted
+value. It is called the **leverage** of observation $i$.
+
+```{r}
+hat_matrix <- function(X) X %*% solve(crossprod(X), t(X))
+
+X <- harmonic_X(3)
+H <- hat_matrix(X)
+dim(H)
+all.equal(drop(H %*% d$y), fitted_ls(X, d$y))   # H y really is yhat
+all.equal(H, t(H))                              # symmetric
+all.equal(H, H %*% H)                           # projecting twice = once
+c(trace = sum(diag(H)), p = ncol(X))            # leverages sum to p
+range(diag(H))
+```
+
+```{r}
+#| fig-width: 8
+#| fig-height: 3.5
+plot(d$t, diag(H), type = "h", xlab = "month index", ylab = "leverage",
+     main = "K = 3")
+abline(h = ncol(X) / n_obs, lty = 2)   # average leverage, p/n
+```
+
+**Question:** why is leverage largest at the two ends of the series?
+
+### One fit is enough
+
+For least squares,
+
+$$ y_i - x_i^T\hat\beta_{(i)} = \frac{y_i - \hat y_i}{1 - H_{ii}} . $$
+
+The left side needs a fit without observation $i$. The right side uses only the
+fit to all the data.
+
+**Proof.** Let $\tilde y_i = x_i^T\hat\beta_{(i)}$ be the leave-one-out
+prediction. Make a new response vector $y^*$ equal to $y$ except that
+$y^*_i = \tilde y_i$. For any $\beta$,
+
+$$ \sum_{j=1}^n (y^*_j - x_j^T\beta)^2 =
+   \sum_{j \ne i} (y_j - x_j^T\beta)^2 + (\tilde y_i - x_i^T\beta)^2 . $$
+
+The choice $\beta = \hat\beta_{(i)}$ makes the first term as small as it can be
+and makes the second term zero. So $\hat\beta_{(i)}$ is the least squares
+estimate for *all* $n$ rows with response $y^*$. Its fitted values are therefore
+$Hy^*$, and element $i$ is
+
+$$ \tilde y_i = \sum_{j \ne i} H_{ij} y_j + H_{ii}\tilde y_i
+              = \hat y_i - H_{ii} y_i + H_{ii} \tilde y_i . $$
+
+Subtract both sides from $y_i$:
+
+$$ y_i - \tilde y_i = (y_i - \hat y_i) + H_{ii}(y_i - \tilde y_i), $$
+
+and solve for $y_i - \tilde y_i$. This requires $H_{ii} < 1$, which holds when
+the model can still be fitted after row $i$ is deleted. $\square$
+
+```{r}
+loo_short <- function(X, y = d$y) {
+  H <- hat_matrix(X)
+  mean(((y - drop(H %*% y)) / (1 - diag(H)))^2)
+}
+short <- sapply(Ks, function(K) loo_short(harmonic_X(K)))
+all.equal(loo, short)
+```
+
+Since $0 \le H_{ii} < 1$, each leave-one-out residual is at least as large in
+size as the ordinary residual. High-leverage points are inflated the most: they
+are the ones the full fit was most able to chase.
+
+## V-fold cross-validation
+
+The shortcut using the Hat matrix is special to least squares and a few relatives. For most learning
+methods LOO means $n$ separate fits, which may be too expensive. V-fold
+cross-validation uses fewer:
+
+1. split the observations at random into $V$ groups ("folds") of nearly equal
+   size;
+2. for each fold $v$, fit the model without fold $v$, then predict fold $v$;
+3. average the squared prediction errors over all $n$ observations.
+
+
+Note that the split operation can be conducted in various ways.  It may
+be useful to ensure that each "chunk" is representative of the overall
+dataset.
+
+Relevant code:
+```{r}
+cv_error <- function(X, fold, y = d$y) {
+  sq <- numeric(length(y))
+  for (v in unique(fold)) {
+    test <- fold == v
+    b <- lm.fit(X[!test, , drop = FALSE], y[!test])$coefficients
+    b[is.na(b)] <- 0   # columns that cannot be estimated without this fold
+    sq[test] <- (y[test] - drop(X[test, , drop = FALSE] %*% b))^2
+  }
+  mean(sq)
+}
+random_folds <- function(V) sample(rep_len(seq_len(V), n_obs))
+
+set.seed(2026)
+fold <- random_folds(10)
+table(fold)
+cv10 <- sapply(Ks, function(K) cv_error(harmonic_X(K), fold))
+knitr::kable(data.frame(K = Ks, train = train, cv10 = cv10, loo = loo),
+             digits = 3)
+```
+
+We used the *same folds* for every $K$, so that differences between models are
+not due to differences between splits.
+
+### The answer depends on the split
+
+A different random split gives a different estimate. Here are 200 splits for
+each of three values of $V$, all with $K = 3$.
+
+```{r}
+#| fig-width: 7
+#| fig-height: 4
+Vs <- c(2, 5, 10)
+reps <- sapply(Vs, function(V)
+  replicate(200, cv_error(harmonic_X(3), random_folds(V))))
+colnames(reps) <- paste0("V=", Vs)
+boxplot(reps, ylab = "CV error, K = 3")
+abline(h = loo[Ks == 3], lty = 2)   # LOO: only one possible split
+round(rbind(mean = colMeans(reps), sd = apply(reps, 2, sd)), 3)
+```
+
+- With small $V$ each model is trained on much less than $n$ observations (half
+  of them when $V = 2$), so the error is overestimated for a model fitted to
+  all $n$.
+- With small $V$ the estimate also depends more on the particular split.
+- Larger $V$ costs more computing. $V = 5$ or $10$ is a common compromise.
+
+How often does each split choose each $K$?
+
+```{r}
+picks <- replicate(200, {
+  fold <- random_folds(10)
+  Ks[which.min(sapply(Ks, function(K) cv_error(harmonic_X(K), fold)))]
+})
+table(factor(picks, levels = Ks))
+```
+
+Cross-validation estimates test error, and the estimate is noisy. When several
+models have nearly the same error, do not make much of which one wins.
+
+## The decomposition
+
+Suppose $y_t = f(t) + e_t$ with $E e_t = 0$ and $\mathrm{Var}(e_t) =
+\sigma^2_t$. Let $\hat f$ be fitted to a training series, and let $y^*_t$ be an
+*independent* new observation at the same time. Then
+
+$$ E\left(y^*_t - \hat f(t)\right)^2 =
+   \underbrace{\sigma^2_t}_{\text{irreducible}} +
+   \underbrace{\left(E\hat f(t) - f(t)\right)^2}_{\text{bias}^2} +
+   \underbrace{\mathrm{Var}\,\hat f(t)}_{\text{variance}} $$
+
+In general we can not assess bias, because it is a function
+of the unknown true parameter.  Simulation is a useful approach.
+
+We do not know $f$. So we
+fit a flexible negative binomial GAM to the data and then *declare it to be
+the truth*.  In this case, we use a specific form of smoothing spline
+to deal with the periodicity.  To understand this model you will need
+to explore `help(s)`, `help(smooth.terms)` and `help(cyclic.cubic.spline)`
+to get full details in the mgcv package.
+
+```{r dogam}
+g <- gam(n ~ s(t, k = 20) + s(month, bs = "cc", k = 12),
+         knots = list(month = c(0.5, 12.5)),
+         family = nb(), data = d, method = "REML")
+mu    <- fitted(g)
+theta <- g$family$getTheta(TRUE)
+
+# exact mean and variance of sqrt(N), N ~ negative binomial
+support <- 0:500
+mom <- sapply(mu, function(m) {
+  p  <- dnbinom(support, mu = m, size = theta)
+  e1 <- sum(p * sqrt(support))
+  c(f = e1, v = sum(p * support) - e1^2)
+})
+f_true <- mom["f", ]
+v_true <- mom["v", ]
+```
+
+The hat matrix pays off again. Because $\hat f = Hy$ is linear in $y$, and
+$H$ is not random, the terms have closed forms: $E \hat f = Hf$ and, for
+independent observations,
+$\mathrm{Var}\,\hat f(t) = \sum_s H_{ts}^2 \sigma^2_s$.
+
+```{r}
+decompose <- function(X) {
+  H <- hat_matrix(X)
+  c(bias2    = mean((drop(H %*% f_true) - f_true)^2),
+    variance = mean(drop(H^2 %*% v_true)),
+    noise    = mean(v_true))
+}
+dec <- t(sapply(Ks, function(K) decompose(harmonic_X(K))))
+dec <- cbind(K = Ks, dec, total = rowSums(dec))
+knitr::kable(dec, digits = 3)
+```
+
+```{r}
+#| fig-width: 8
+#| fig-height: 4.5
+matplot(Ks, cbind(dec[, c("bias2", "variance", "total")], loo),
+        type = "b", pch = 1:4, lty = c(1, 1, 1, 2), col = c(4, 2, 1, 3),
+        xlab = "K (harmonic pairs)", ylab = "mean squared error")
+abline(h = mean(v_true), lty = 3)
+legend("topright", c("bias^2", "variance", "expected test error",
+                     "LOO on real data", "irreducible"),
+       pch = c(1:4, NA), lty = c(1, 1, 1, 2, 3), col = c(4, 2, 1, 3, 1))
+```
+
+Things to notice:
+
+- Bias falls steeply and then **levels off above zero**. More harmonics cannot
+  repair what is wrong elsewhere in the model: the trend is a straight line, and
+  the seasonal amplitude cannot change over time (see below).
+- Variance rises roughly in proportion to the number of parameters, about
+  $\sigma^2 p / n$.
+- The total is flat near its minimum. Neighboring values of $K$ are hard to
+  tell apart.
+
+### Check the algebra by simulation
+
+```{r}
+set.seed(1234)
+B <- 2000
+K <- 3
+H <- hat_matrix(harmonic_X(K))
+sim_y <- function() sqrt(rnbinom(n_obs, mu = mu, size = theta))
+
+res <- replicate(B, {
+  fhat <- drop(H %*% sim_y())
+  c(mean((sim_y() - fhat)^2), fhat)
+})
+fits <- res[-1, ]
+
+rbind(formula    = decompose(harmonic_X(K))[1:2],
+      simulation = c(mean((rowMeans(fits) - f_true)^2),
+                     mean(apply(fits, 1, var))))
+c(formula = sum(decompose(harmonic_X(K))), simulation = mean(res[1, ]))
+```
+
+Seeing variance: each grey line below is a fit to a different simulated
+series. The black line is the truth.
+
+```{r}
+#| fig-width: 9
+#| fig-height: 6
+par(mfrow = c(3, 1), mar = c(4, 4, 2, 1))
+sims <- replicate(30, sim_y())
+show <- 1:36   # first three years
+for (K in c(1, 3, 6)) {
+  F30 <- hat_matrix(harmonic_X(K)) %*% sims
+  matplot(show, F30[show, ], type = "l", lty = 1, col = "grey70",
+          xlab = "month index", ylab = "fitted", main = paste("K =", K),
+          ylim = range(f_true, F30))
+  lines(show, f_true[show], lwd = 2)
+}
+```
