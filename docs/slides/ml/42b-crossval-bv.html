@@ -1,0 +1,1259 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.10.18">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="dcterms.date" content="2026-12-07">
+<meta name="keywords" content="Machine Learning">
+
+<title>Cross-validation and the bias-variance tradeoff – DRAFT FOR 2026 fall of BST 260: Introduction to Data Science</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../">
+<script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-802e7a38cf28819fe2f2f4f18fc37193.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "sidebar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "start",
+  "type": "textbox",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+<link rel="stylesheet" href="../../style.css">
+</head>
+
+<body class="nav-sidebar docked quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+  <nav class="quarto-secondary-nav">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item">Cross-validation and the bias-variance tradeoff</li></ol></nav>
+        <a class="flex-grow-1" role="navigation" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+      <button type="button" class="btn quarto-search-button" aria-label="Search" onclick="window.quartoOpenSearch();">
+        <i class="bi bi-search"></i>
+      </button>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation docked overflow-auto">
+    <div class="pt-lg-2 mt-2 text-center sidebar-header">
+      <a href="../../index.html" class="sidebar-logo-link">
+      <img src="../../images/logo.png" alt="" class="sidebar-logo light-content py-0 d-lg-inline d-none">
+      <img src="../../images/logo.png" alt="" class="sidebar-logo dark-content py-0 d-lg-inline d-none">
+      </a>
+      <div class="sidebar-tools-main">
+    <a href="https://github.com/vjcitn/2026vjc" title="GitHub" class="quarto-navigation-tool px-1" aria-label="GitHub"><i class="bi bi-github"></i></a>
+</div>
+      </div>
+        <div class="mt-2 flex-shrink-0 align-items-center">
+        <div class="sidebar-search">
+        <div id="quarto-search" class="" title="Search"></div>
+        </div>
+        </div>
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Home</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../syllabus.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Syllabus</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../slides.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Slides</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../psets2026.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Problem Sets 2026</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../psets.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Past Problem Sets (for 2025 edition)</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../oral-evaluations.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Oral Evaluations</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../final-project.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Final Project</span></a>
+  </div>
+</li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#goals" id="toc-goals" class="nav-link active" data-scroll-target="#goals">Goals</a></li>
+  <li><a href="#the-data" id="toc-the-data" class="nav-link" data-scroll-target="#the-data">The data</a></li>
+  <li><a href="#a-family-of-models" id="toc-a-family-of-models" class="nav-link" data-scroll-target="#a-family-of-models">A family of models</a></li>
+  <li><a href="#training-error-is-optimistic" id="toc-training-error-is-optimistic" class="nav-link" data-scroll-target="#training-error-is-optimistic">Training error is optimistic</a></li>
+  <li><a href="#cross-validation" id="toc-cross-validation" class="nav-link" data-scroll-target="#cross-validation">Cross-validation</a></li>
+  <li><a href="#leave-one-out-cross-validation" id="toc-leave-one-out-cross-validation" class="nav-link" data-scroll-target="#leave-one-out-cross-validation">Leave-one-out cross-validation</a>
+  <ul class="collapse">
+  <li><a href="#the-hat-matrix" id="toc-the-hat-matrix" class="nav-link" data-scroll-target="#the-hat-matrix">The hat matrix</a></li>
+  <li><a href="#one-fit-is-enough" id="toc-one-fit-is-enough" class="nav-link" data-scroll-target="#one-fit-is-enough">One fit is enough</a></li>
+  </ul></li>
+  <li><a href="#v-fold-cross-validation" id="toc-v-fold-cross-validation" class="nav-link" data-scroll-target="#v-fold-cross-validation">V-fold cross-validation</a>
+  <ul class="collapse">
+  <li><a href="#the-answer-depends-on-the-split" id="toc-the-answer-depends-on-the-split" class="nav-link" data-scroll-target="#the-answer-depends-on-the-split">The answer depends on the split</a></li>
+  </ul></li>
+  <li><a href="#the-decomposition" id="toc-the-decomposition" class="nav-link" data-scroll-target="#the-decomposition">The decomposition</a>
+  <ul class="collapse">
+  <li><a href="#check-the-algebra-by-simulation" id="toc-check-the-algebra-by-simulation" class="nav-link" data-scroll-target="#check-the-algebra-by-simulation">Check the algebra by simulation</a></li>
+  </ul></li>
+  </ul>
+<div class="toc-actions"><ul><li><a href="https://github.com/vjcitn/2026vjc/blob/main/slides/ml/42b-crossval-bv.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li></ul></div></nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title">Cross-validation and the bias-variance tradeoff</h1>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    
+    <div>
+    <div class="quarto-title-meta-heading">Published</div>
+    <div class="quarto-title-meta-contents">
+      <p class="date">December 7, 2026</p>
+    </div>
+  </div>
+  
+    
+  </div>
+  
+
+<div>
+  <div class="keywords">
+    <div class="block-title">Keywords</div>
+    <p>Machine Learning</p>
+  </div>
+</div>
+
+</header>
+
+
+<section id="goals" class="level2">
+<h2 class="anchored" data-anchor-id="goals">Goals</h2>
+<p>By the end you should be able to</p>
+<ol type="1">
+<li>say what bias, variance and irreducible error are, and compute them;</li>
+<li>explain why training error cannot be used to choose model complexity;</li>
+<li>compute leave-one-out error, and explain why least squares needs only one fit to do it;</li>
+<li>use V-fold cross-validation to choose assess complexity</li>
+</ol>
+<p>Put <code>outbreaks.csv</code> in the same directory as this file.</p>
+</section>
+<section id="the-data" class="level2">
+<h2 class="anchored" data-anchor-id="the-data">The data</h2>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(mgcv)</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(splines)</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>d <span class="ot">&lt;-</span> <span class="fu">read.csv</span>(<span class="st">"outbreaks.csv"</span>)</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>d<span class="sc">$</span>year  <span class="ot">&lt;-</span> <span class="fu">as.integer</span>(<span class="fu">substr</span>(d<span class="sc">$</span>month_date, <span class="dv">1</span>, <span class="dv">4</span>))</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>d<span class="sc">$</span>month <span class="ot">&lt;-</span> <span class="fu">as.integer</span>(<span class="fu">substr</span>(d<span class="sc">$</span>month_date, <span class="dv">6</span>, <span class="dv">7</span>))</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>d<span class="sc">$</span>t     <span class="ot">&lt;-</span> <span class="fu">seq_len</span>(<span class="fu">nrow</span>(d))</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>d<span class="sc">$</span>y     <span class="ot">&lt;-</span> <span class="fu">sqrt</span>(d<span class="sc">$</span>n)</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>n_obs   <span class="ot">&lt;-</span> <span class="fu">nrow</span>(d)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">plot</span>(d<span class="sc">$</span>t, d<span class="sc">$</span>n, <span class="at">xlab =</span> <span class="st">"months since Dec 2008"</span>, <span class="at">ylab =</span> <span class="st">"outbreaks"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="42b-crossval-bv_files/figure-html/basicdat-1.png" class="img-fluid figure-img" width="864"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>We will model the mean value of <span class="math inline">\(y = \sqrt{n}\)</span>, where <span class="math inline">\(n\)</span> is the vector of outbreak counts, by least squares. The square root transformation is used to “stabilize the variance” of counts.</p>
+</section>
+<section id="a-family-of-models" class="level2">
+<h2 class="anchored" data-anchor-id="a-family-of-models">A family of models</h2>
+<p>Use a linear trend plus <span class="math inline">\(K\)</span> pairs of “harmonics”: see <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC7068504/">this paper</a> for an overview of this approach. The model formalism is:</p>
+<p><span class="math display">\[ y_t = \beta_0 + \beta_1 t + \sum_{k=1}^{K}
+   \left[a_k \cos(2\pi k m_t/12) + b_k \sin(2\pi k m_t/12)\right] + e_t \]</span></p>
+<p>where <span class="math inline">\(m_t\)</span> is the month. <span class="math inline">\(K\)</span> controls complexity.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>harmonic_X <span class="ot">&lt;-</span> <span class="cf">function</span>(K) {</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>  X <span class="ot">&lt;-</span> <span class="fu">cbind</span>(<span class="dv">1</span>, d<span class="sc">$</span>t <span class="sc">/</span> <span class="dv">12</span>)</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>  <span class="cf">for</span> (k <span class="cf">in</span> <span class="fu">seq_len</span>(K)) {</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    X <span class="ot">&lt;-</span> <span class="fu">cbind</span>(X, <span class="fu">cos</span>(<span class="dv">2</span> <span class="sc">*</span> pi <span class="sc">*</span> k <span class="sc">*</span> d<span class="sc">$</span>month <span class="sc">/</span> <span class="dv">12</span>))</span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> (k <span class="sc">&lt;</span> <span class="dv">6</span>) X <span class="ot">&lt;-</span> <span class="fu">cbind</span>(X, <span class="fu">sin</span>(<span class="dv">2</span> <span class="sc">*</span> pi <span class="sc">*</span> k <span class="sc">*</span> d<span class="sc">$</span>month <span class="sc">/</span> <span class="dv">12</span>))</span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>  }</span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>  X</span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a><span class="co"># least squares: solve (X'X) beta = X'y</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>beta_hat <span class="ot">&lt;-</span> <span class="cf">function</span>(X, y) <span class="fu">solve</span>(<span class="fu">crossprod</span>(X), <span class="fu">crossprod</span>(X, y))</span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>fitted_ls <span class="ot">&lt;-</span> <span class="cf">function</span>(X, y) <span class="fu">drop</span>(X <span class="sc">%*%</span> <span class="fu">beta_hat</span>(X, y))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="fu">par</span>(<span class="at">mfrow =</span> <span class="fu">c</span>(<span class="dv">3</span>, <span class="dv">1</span>), <span class="at">mar =</span> <span class="fu">c</span>(<span class="dv">4</span>, <span class="dv">4</span>, <span class="dv">2</span>, <span class="dv">1</span>))</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> (K <span class="cf">in</span> <span class="fu">c</span>(<span class="dv">0</span>, <span class="dv">3</span>, <span class="dv">6</span>)) {</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">plot</span>(d<span class="sc">$</span>t, d<span class="sc">$</span>y, <span class="at">pch =</span> <span class="dv">16</span>, <span class="at">cex =</span> <span class="fl">0.6</span>, <span class="at">xlab =</span> <span class="st">"month index"</span>, <span class="at">ylab =</span> <span class="st">"sqrt(n)"</span>,</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>       <span class="at">main =</span> <span class="fu">paste</span>(<span class="st">"K ="</span>, K))</span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">lines</span>(d<span class="sc">$</span>t, <span class="fu">fitted_ls</span>(<span class="fu">harmonic_X</span>(K), d<span class="sc">$</span>y), <span class="at">col =</span> <span class="dv">2</span>, <span class="at">lwd =</span> <span class="dv">2</span>)</span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="42b-crossval-bv_files/figure-html/viz3-1.png" class="img-fluid figure-img" width="864"></p>
+</figure>
+</div>
+</div>
+</div>
+</section>
+<section id="training-error-is-optimistic" class="level2">
+<h2 class="anchored" data-anchor-id="training-error-is-optimistic">Training error is optimistic</h2>
+<p>You know the least squares estimator</p>
+<p><span class="math display">\[ \hat\beta = (X^TX)^{-1}X^Ty . \]</span></p>
+<p>The <em>training error</em> is the mean squared residual, <span class="math inline">\(\frac1n \sum_i (y_i - x_i^T\hat\beta)^2\)</span>, where <span class="math inline">\(x_i^T\)</span> is row <span class="math inline">\(i\)</span> of <span class="math inline">\(X\)</span>.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>train_error <span class="ot">&lt;-</span> <span class="cf">function</span>(X) <span class="fu">mean</span>((d<span class="sc">$</span>y <span class="sc">-</span> <span class="fu">fitted_ls</span>(X, d<span class="sc">$</span>y))<span class="sc">^</span><span class="dv">2</span>)</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>Ks    <span class="ot">&lt;-</span> <span class="dv">0</span><span class="sc">:</span><span class="dv">6</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>train <span class="ot">&lt;-</span> <span class="fu">sapply</span>(Ks, <span class="cf">function</span>(K) <span class="fu">train_error</span>(<span class="fu">harmonic_X</span>(K)))</span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="fu">round</span>(<span class="fu">setNames</span>(train, <span class="fu">paste0</span>(<span class="st">"K="</span>, Ks)), <span class="dv">3</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>  K=0   K=1   K=2   K=3   K=4   K=5   K=6 
+1.055 0.551 0.437 0.384 0.376 0.372 0.369 </code></pre>
+</div>
+</div>
+<p>Training error can only fall as <span class="math inline">\(K\)</span> grows: each model contains the one before, so least squares can always do at least as well. It cannot tell us when to stop. The trouble is that <span class="math inline">\(y_i\)</span> is used to build the very prediction it is compared with.</p>
+</section>
+<section id="cross-validation" class="level2">
+<h2 class="anchored" data-anchor-id="cross-validation">Cross-validation</h2>
+<p>These <a href="https://vjcitn.github.io/2026vjc/slides/ml/42-resampling-methods.html">slides</a> have a useful visualization of the cross-validation process. This is a “computer intensive” method in general – divide the data into <span class="math inline">\(V\)</span> chunks, leave out a chunk, fit on the remainder, then predict on the left-out chunk. Do this <span class="math inline">\(V\)</span> times, recording the prediction errors for the left-out chunks.</p>
+</section>
+<section id="leave-one-out-cross-validation" class="level2">
+<h2 class="anchored" data-anchor-id="leave-one-out-cross-validation">Leave-one-out cross-validation</h2>
+<p>For <span class="math inline">\(n\)</span> observations, if <span class="math inline">\(V = n\)</span>, in <span class="math inline">\(V\)</span>-fold cross-validation we predict each observation from a model that has not seen it. Let <span class="math inline">\(\hat\beta_{(i)}\)</span> be the estimate computed with row <span class="math inline">\(i\)</span> deleted:</p>
+<p><span class="math display">\[ \hat\beta_{(i)} = (X_{(i)}^TX_{(i)})^{-1}X_{(i)}^Ty_{(i)}, \qquad
+   \mathrm{LOO} = \frac1n \sum_{i=1}^n
+   \left(y_i - x_i^T\hat\beta_{(i)}\right)^2 . \]</span></p>
+<p>The definition is also an algorithm: delete, fit, predict, repeat.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>loo_brute <span class="ot">&lt;-</span> <span class="cf">function</span>(X, <span class="at">y =</span> d<span class="sc">$</span>y) {</span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>  e <span class="ot">&lt;-</span> <span class="fu">sapply</span>(<span class="fu">seq_along</span>(y), <span class="cf">function</span>(i) {</span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    b <span class="ot">&lt;-</span> <span class="fu">beta_hat</span>(X[<span class="sc">-</span>i, , <span class="at">drop =</span> <span class="cn">FALSE</span>], y[<span class="sc">-</span>i])</span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>    y[i] <span class="sc">-</span> <span class="fu">sum</span>(X[i, ] <span class="sc">*</span> b)</span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>  })</span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mean</span>(e<span class="sc">^</span><span class="dv">2</span>)</span>
+<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a>loo <span class="ot">&lt;-</span> <span class="fu">sapply</span>(Ks, <span class="cf">function</span>(K) <span class="fu">loo_brute</span>(<span class="fu">harmonic_X</span>(K)))</span>
+<span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(<span class="fu">data.frame</span>(<span class="at">K =</span> Ks, <span class="at">train =</span> train, <span class="at">loo =</span> loo), <span class="at">digits =</span> <span class="dv">3</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<table class="caption-top table table-sm table-striped small">
+<thead>
+<tr class="header">
+<th style="text-align: right;">K</th>
+<th style="text-align: right;">train</th>
+<th style="text-align: right;">loo</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">1.055</td>
+<td style="text-align: right;">1.089</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">0.551</td>
+<td style="text-align: right;">0.587</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">0.437</td>
+<td style="text-align: right;">0.480</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">0.384</td>
+<td style="text-align: right;">0.436</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">0.376</td>
+<td style="text-align: right;">0.442</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">0.372</td>
+<td style="text-align: right;">0.451</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">0.369</td>
+<td style="text-align: right;">0.456</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<p>LOO error falls and then rises. It took 132 fits for each value of <span class="math inline">\(K\)</span>.</p>
+<section id="the-hat-matrix" class="level3">
+<h3 class="anchored" data-anchor-id="the-hat-matrix">The hat matrix</h3>
+<p>Substitute <span class="math inline">\(\hat\beta\)</span> into the fitted values:</p>
+<p><span class="math display">\[ \hat y = X\hat\beta = \underbrace{X(X^TX)^{-1}X^T}_{H}\, y . \]</span></p>
+<p><span class="math inline">\(H\)</span> is <span class="math inline">\(n \times n\)</span> and is called the <strong>hat matrix</strong>, because it puts the hat on <span class="math inline">\(y\)</span>. It depends on <span class="math inline">\(X\)</span> but not on <span class="math inline">\(y\)</span>.</p>
+<p>Note that the demonstration of idempotence of the hat matrix is simple.</p>
+<p><span class="math display">\[
+H = X(X^TX)^{-1}X^T
+\]</span> <span class="math display">\[
+HH = X(X^TX)^{-1}X^T X(X^TX)^{-1}X^T
+\]</span> The middle factors clearly cancel, leaving <span class="math inline">\(H\)</span>.</p>
+<p>Row <span class="math inline">\(i\)</span> of <span class="math inline">\(H\)</span> tells how observation <span class="math inline">\(i\)</span> contributes to fitted value <span class="math inline">\(i\)</span>:</p>
+<p><span class="math display">\[ \hat y_i = \sum_{j=1}^n H_{ij}\, y_j . \]</span></p>
+<p>The diagonal element <span class="math inline">\(H_{ii}\)</span> is the weight that <span class="math inline">\(y_i\)</span> gets in its own fitted value. It is called the <strong>leverage</strong> of observation <span class="math inline">\(i\)</span>.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>hat_matrix <span class="ot">&lt;-</span> <span class="cf">function</span>(X) X <span class="sc">%*%</span> <span class="fu">solve</span>(<span class="fu">crossprod</span>(X), <span class="fu">t</span>(X))</span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>X <span class="ot">&lt;-</span> <span class="fu">harmonic_X</span>(<span class="dv">3</span>)</span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>H <span class="ot">&lt;-</span> <span class="fu">hat_matrix</span>(X)</span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a><span class="fu">dim</span>(H)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] 132 132</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="fu">all.equal</span>(<span class="fu">drop</span>(H <span class="sc">%*%</span> d<span class="sc">$</span>y), <span class="fu">fitted_ls</span>(X, d<span class="sc">$</span>y))   <span class="co"># H y really is yhat</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] TRUE</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="fu">all.equal</span>(H, <span class="fu">t</span>(H))                              <span class="co"># symmetric</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] TRUE</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb14"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="fu">all.equal</span>(H, H <span class="sc">%*%</span> H)                           <span class="co"># projecting twice = once</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] TRUE</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb16"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="fu">c</span>(<span class="at">trace =</span> <span class="fu">sum</span>(<span class="fu">diag</span>(H)), <span class="at">p =</span> <span class="fu">ncol</span>(X))            <span class="co"># leverages sum to p</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>trace     p 
+    8     8 </code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb18"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="fu">range</span>(<span class="fu">diag</span>(H))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] 0.05303 0.07356</code></pre>
+</div>
+</div>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb20"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="fu">plot</span>(d<span class="sc">$</span>t, <span class="fu">diag</span>(H), <span class="at">type =</span> <span class="st">"h"</span>, <span class="at">xlab =</span> <span class="st">"month index"</span>, <span class="at">ylab =</span> <span class="st">"leverage"</span>,</span>
+<span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a>     <span class="at">main =</span> <span class="st">"K = 3"</span>)</span>
+<span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a><span class="fu">abline</span>(<span class="at">h =</span> <span class="fu">ncol</span>(X) <span class="sc">/</span> n_obs, <span class="at">lty =</span> <span class="dv">2</span>)   <span class="co"># average leverage, p/n</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="42b-crossval-bv_files/figure-html/unnamed-chunk-5-1.png" class="img-fluid figure-img" width="768"></p>
+</figure>
+</div>
+</div>
+</div>
+<p><strong>Question:</strong> why is leverage largest at the two ends of the series?</p>
+</section>
+<section id="one-fit-is-enough" class="level3">
+<h3 class="anchored" data-anchor-id="one-fit-is-enough">One fit is enough</h3>
+<p>For least squares,</p>
+<p><span class="math display">\[ y_i - x_i^T\hat\beta_{(i)} = \frac{y_i - \hat y_i}{1 - H_{ii}} . \]</span></p>
+<p>The left side needs a fit without observation <span class="math inline">\(i\)</span>. The right side uses only the fit to all the data.</p>
+<p><strong>Proof.</strong> Let <span class="math inline">\(\tilde y_i = x_i^T\hat\beta_{(i)}\)</span> be the leave-one-out prediction. Make a new response vector <span class="math inline">\(y^*\)</span> equal to <span class="math inline">\(y\)</span> except that <span class="math inline">\(y^*_i = \tilde y_i\)</span>. For any <span class="math inline">\(\beta\)</span>,</p>
+<p><span class="math display">\[ \sum_{j=1}^n (y^*_j - x_j^T\beta)^2 =
+   \sum_{j \ne i} (y_j - x_j^T\beta)^2 + (\tilde y_i - x_i^T\beta)^2 . \]</span></p>
+<p>The choice <span class="math inline">\(\beta = \hat\beta_{(i)}\)</span> makes the first term as small as it can be and makes the second term zero. So <span class="math inline">\(\hat\beta_{(i)}\)</span> is the least squares estimate for <em>all</em> <span class="math inline">\(n\)</span> rows with response <span class="math inline">\(y^*\)</span>. Its fitted values are therefore <span class="math inline">\(Hy^*\)</span>, and element <span class="math inline">\(i\)</span> is</p>
+<p><span class="math display">\[ \tilde y_i = \sum_{j \ne i} H_{ij} y_j + H_{ii}\tilde y_i
+              = \hat y_i - H_{ii} y_i + H_{ii} \tilde y_i . \]</span></p>
+<p>Subtract both sides from <span class="math inline">\(y_i\)</span>:</p>
+<p><span class="math display">\[ y_i - \tilde y_i = (y_i - \hat y_i) + H_{ii}(y_i - \tilde y_i), \]</span></p>
+<p>and solve for <span class="math inline">\(y_i - \tilde y_i\)</span>. This requires <span class="math inline">\(H_{ii} &lt; 1\)</span>, which holds when the model can still be fitted after row <span class="math inline">\(i\)</span> is deleted. <span class="math inline">\(\square\)</span></p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb21"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a>loo_short <span class="ot">&lt;-</span> <span class="cf">function</span>(X, <span class="at">y =</span> d<span class="sc">$</span>y) {</span>
+<span id="cb21-2"><a href="#cb21-2" aria-hidden="true" tabindex="-1"></a>  H <span class="ot">&lt;-</span> <span class="fu">hat_matrix</span>(X)</span>
+<span id="cb21-3"><a href="#cb21-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mean</span>(((y <span class="sc">-</span> <span class="fu">drop</span>(H <span class="sc">%*%</span> y)) <span class="sc">/</span> (<span class="dv">1</span> <span class="sc">-</span> <span class="fu">diag</span>(H)))<span class="sc">^</span><span class="dv">2</span>)</span>
+<span id="cb21-4"><a href="#cb21-4" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb21-5"><a href="#cb21-5" aria-hidden="true" tabindex="-1"></a>short <span class="ot">&lt;-</span> <span class="fu">sapply</span>(Ks, <span class="cf">function</span>(K) <span class="fu">loo_short</span>(<span class="fu">harmonic_X</span>(K)))</span>
+<span id="cb21-6"><a href="#cb21-6" aria-hidden="true" tabindex="-1"></a><span class="fu">all.equal</span>(loo, short)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] TRUE</code></pre>
+</div>
+</div>
+<p>Since <span class="math inline">\(0 \le H_{ii} &lt; 1\)</span>, each leave-one-out residual is at least as large in size as the ordinary residual. High-leverage points are inflated the most: they are the ones the full fit was most able to chase.</p>
+</section>
+</section>
+<section id="v-fold-cross-validation" class="level2">
+<h2 class="anchored" data-anchor-id="v-fold-cross-validation">V-fold cross-validation</h2>
+<p>The shortcut using the Hat matrix is special to least squares and a few relatives. For most learning methods LOO means <span class="math inline">\(n\)</span> separate fits, which may be too expensive. V-fold cross-validation uses fewer:</p>
+<ol type="1">
+<li>split the observations at random into <span class="math inline">\(V\)</span> groups (“folds”) of nearly equal size;</li>
+<li>for each fold <span class="math inline">\(v\)</span>, fit the model without fold <span class="math inline">\(v\)</span>, then predict fold <span class="math inline">\(v\)</span>;</li>
+<li>average the squared prediction errors over all <span class="math inline">\(n\)</span> observations.</li>
+</ol>
+<p>Note that the split operation can be conducted in various ways. It may be useful to ensure that each “chunk” is representative of the overall dataset.</p>
+<p>Relevant code:</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb23"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a>cv_error <span class="ot">&lt;-</span> <span class="cf">function</span>(X, fold, <span class="at">y =</span> d<span class="sc">$</span>y) {</span>
+<span id="cb23-2"><a href="#cb23-2" aria-hidden="true" tabindex="-1"></a>  sq <span class="ot">&lt;-</span> <span class="fu">numeric</span>(<span class="fu">length</span>(y))</span>
+<span id="cb23-3"><a href="#cb23-3" aria-hidden="true" tabindex="-1"></a>  <span class="cf">for</span> (v <span class="cf">in</span> <span class="fu">unique</span>(fold)) {</span>
+<span id="cb23-4"><a href="#cb23-4" aria-hidden="true" tabindex="-1"></a>    test <span class="ot">&lt;-</span> fold <span class="sc">==</span> v</span>
+<span id="cb23-5"><a href="#cb23-5" aria-hidden="true" tabindex="-1"></a>    b <span class="ot">&lt;-</span> <span class="fu">lm.fit</span>(X[<span class="sc">!</span>test, , <span class="at">drop =</span> <span class="cn">FALSE</span>], y[<span class="sc">!</span>test])<span class="sc">$</span>coefficients</span>
+<span id="cb23-6"><a href="#cb23-6" aria-hidden="true" tabindex="-1"></a>    b[<span class="fu">is.na</span>(b)] <span class="ot">&lt;-</span> <span class="dv">0</span>   <span class="co"># columns that cannot be estimated without this fold</span></span>
+<span id="cb23-7"><a href="#cb23-7" aria-hidden="true" tabindex="-1"></a>    sq[test] <span class="ot">&lt;-</span> (y[test] <span class="sc">-</span> <span class="fu">drop</span>(X[test, , <span class="at">drop =</span> <span class="cn">FALSE</span>] <span class="sc">%*%</span> b))<span class="sc">^</span><span class="dv">2</span></span>
+<span id="cb23-8"><a href="#cb23-8" aria-hidden="true" tabindex="-1"></a>  }</span>
+<span id="cb23-9"><a href="#cb23-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mean</span>(sq)</span>
+<span id="cb23-10"><a href="#cb23-10" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb23-11"><a href="#cb23-11" aria-hidden="true" tabindex="-1"></a>random_folds <span class="ot">&lt;-</span> <span class="cf">function</span>(V) <span class="fu">sample</span>(<span class="fu">rep_len</span>(<span class="fu">seq_len</span>(V), n_obs))</span>
+<span id="cb23-12"><a href="#cb23-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb23-13"><a href="#cb23-13" aria-hidden="true" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">2026</span>)</span>
+<span id="cb23-14"><a href="#cb23-14" aria-hidden="true" tabindex="-1"></a>fold <span class="ot">&lt;-</span> <span class="fu">random_folds</span>(<span class="dv">10</span>)</span>
+<span id="cb23-15"><a href="#cb23-15" aria-hidden="true" tabindex="-1"></a><span class="fu">table</span>(fold)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>fold
+ 1  2  3  4  5  6  7  8  9 10 
+14 14 13 13 13 13 13 13 13 13 </code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb25"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a>cv10 <span class="ot">&lt;-</span> <span class="fu">sapply</span>(Ks, <span class="cf">function</span>(K) <span class="fu">cv_error</span>(<span class="fu">harmonic_X</span>(K), fold))</span>
+<span id="cb25-2"><a href="#cb25-2" aria-hidden="true" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(<span class="fu">data.frame</span>(<span class="at">K =</span> Ks, <span class="at">train =</span> train, <span class="at">cv10 =</span> cv10, <span class="at">loo =</span> loo),</span>
+<span id="cb25-3"><a href="#cb25-3" aria-hidden="true" tabindex="-1"></a>             <span class="at">digits =</span> <span class="dv">3</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<table class="caption-top table table-sm table-striped small">
+<thead>
+<tr class="header">
+<th style="text-align: right;">K</th>
+<th style="text-align: right;">train</th>
+<th style="text-align: right;">cv10</th>
+<th style="text-align: right;">loo</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">1.055</td>
+<td style="text-align: right;">1.112</td>
+<td style="text-align: right;">1.089</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">0.551</td>
+<td style="text-align: right;">0.598</td>
+<td style="text-align: right;">0.587</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">0.437</td>
+<td style="text-align: right;">0.480</td>
+<td style="text-align: right;">0.480</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">0.384</td>
+<td style="text-align: right;">0.434</td>
+<td style="text-align: right;">0.436</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">0.376</td>
+<td style="text-align: right;">0.442</td>
+<td style="text-align: right;">0.442</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">0.372</td>
+<td style="text-align: right;">0.454</td>
+<td style="text-align: right;">0.451</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">0.369</td>
+<td style="text-align: right;">0.458</td>
+<td style="text-align: right;">0.456</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<p>We used the <em>same folds</em> for every <span class="math inline">\(K\)</span>, so that differences between models are not due to differences between splits.</p>
+<section id="the-answer-depends-on-the-split" class="level3">
+<h3 class="anchored" data-anchor-id="the-answer-depends-on-the-split">The answer depends on the split</h3>
+<p>A different random split gives a different estimate. Here are 200 splits for each of three values of <span class="math inline">\(V\)</span>, all with <span class="math inline">\(K = 3\)</span>.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb26"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a>Vs <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="dv">2</span>, <span class="dv">5</span>, <span class="dv">10</span>)</span>
+<span id="cb26-2"><a href="#cb26-2" aria-hidden="true" tabindex="-1"></a>reps <span class="ot">&lt;-</span> <span class="fu">sapply</span>(Vs, <span class="cf">function</span>(V)</span>
+<span id="cb26-3"><a href="#cb26-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">replicate</span>(<span class="dv">200</span>, <span class="fu">cv_error</span>(<span class="fu">harmonic_X</span>(<span class="dv">3</span>), <span class="fu">random_folds</span>(V))))</span>
+<span id="cb26-4"><a href="#cb26-4" aria-hidden="true" tabindex="-1"></a><span class="fu">colnames</span>(reps) <span class="ot">&lt;-</span> <span class="fu">paste0</span>(<span class="st">"V="</span>, Vs)</span>
+<span id="cb26-5"><a href="#cb26-5" aria-hidden="true" tabindex="-1"></a><span class="fu">boxplot</span>(reps, <span class="at">ylab =</span> <span class="st">"CV error, K = 3"</span>)</span>
+<span id="cb26-6"><a href="#cb26-6" aria-hidden="true" tabindex="-1"></a><span class="fu">abline</span>(<span class="at">h =</span> loo[Ks <span class="sc">==</span> <span class="dv">3</span>], <span class="at">lty =</span> <span class="dv">2</span>)   <span class="co"># LOO: only one possible split</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="42b-crossval-bv_files/figure-html/unnamed-chunk-8-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb27"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a><span class="fu">round</span>(<span class="fu">rbind</span>(<span class="at">mean =</span> <span class="fu">colMeans</span>(reps), <span class="at">sd =</span> <span class="fu">apply</span>(reps, <span class="dv">2</span>, sd)), <span class="dv">3</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>       V=2   V=5  V=10
+mean 0.464 0.442 0.441
+sd   0.041 0.015 0.010</code></pre>
+</div>
+</div>
+<ul>
+<li>With small <span class="math inline">\(V\)</span> each model is trained on much less than <span class="math inline">\(n\)</span> observations (half of them when <span class="math inline">\(V = 2\)</span>), so the error is overestimated for a model fitted to all <span class="math inline">\(n\)</span>.</li>
+<li>With small <span class="math inline">\(V\)</span> the estimate also depends more on the particular split.</li>
+<li>Larger <span class="math inline">\(V\)</span> costs more computing. <span class="math inline">\(V = 5\)</span> or <span class="math inline">\(10\)</span> is a common compromise.</li>
+</ul>
+<p>How often does each split choose each <span class="math inline">\(K\)</span>?</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb29"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a>picks <span class="ot">&lt;-</span> <span class="fu">replicate</span>(<span class="dv">200</span>, {</span>
+<span id="cb29-2"><a href="#cb29-2" aria-hidden="true" tabindex="-1"></a>  fold <span class="ot">&lt;-</span> <span class="fu">random_folds</span>(<span class="dv">10</span>)</span>
+<span id="cb29-3"><a href="#cb29-3" aria-hidden="true" tabindex="-1"></a>  Ks[<span class="fu">which.min</span>(<span class="fu">sapply</span>(Ks, <span class="cf">function</span>(K) <span class="fu">cv_error</span>(<span class="fu">harmonic_X</span>(K), fold)))]</span>
+<span id="cb29-4"><a href="#cb29-4" aria-hidden="true" tabindex="-1"></a>})</span>
+<span id="cb29-5"><a href="#cb29-5" aria-hidden="true" tabindex="-1"></a><span class="fu">table</span>(<span class="fu">factor</span>(picks, <span class="at">levels =</span> Ks))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>
+  0   1   2   3   4   5   6 
+  0   0   0 175  25   0   0 </code></pre>
+</div>
+</div>
+<p>Cross-validation estimates test error, and the estimate is noisy. When several models have nearly the same error, do not make much of which one wins.</p>
+</section>
+</section>
+<section id="the-decomposition" class="level2">
+<h2 class="anchored" data-anchor-id="the-decomposition">The decomposition</h2>
+<p>Suppose <span class="math inline">\(y_t = f(t) + e_t\)</span> with <span class="math inline">\(E e_t = 0\)</span> and <span class="math inline">\(\mathrm{Var}(e_t) =
+\sigma^2_t\)</span>. Let <span class="math inline">\(\hat f\)</span> be fitted to a training series, and let <span class="math inline">\(y^*_t\)</span> be an <em>independent</em> new observation at the same time. Then</p>
+<p><span class="math display">\[ E\left(y^*_t - \hat f(t)\right)^2 =
+   \underbrace{\sigma^2_t}_{\text{irreducible}} +
+   \underbrace{\left(E\hat f(t) - f(t)\right)^2}_{\text{bias}^2} +
+   \underbrace{\mathrm{Var}\,\hat f(t)}_{\text{variance}} \]</span></p>
+<p>In general we can not assess bias, because it is a function of the unknown true parameter. Simulation is a useful approach.</p>
+<p>We do not know <span class="math inline">\(f\)</span>. So we fit a flexible negative binomial GAM to the data and then <em>declare it to be the truth</em>. In this case, we use a specific form of smoothing spline to deal with the periodicity. To understand this model you will need to explore <code>help(s)</code>, <code>help(smooth.terms)</code> and <code>help(cyclic.cubic.spline)</code> to get full details in the mgcv package.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb31"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb31-1"><a href="#cb31-1" aria-hidden="true" tabindex="-1"></a>g <span class="ot">&lt;-</span> <span class="fu">gam</span>(n <span class="sc">~</span> <span class="fu">s</span>(t, <span class="at">k =</span> <span class="dv">20</span>) <span class="sc">+</span> <span class="fu">s</span>(month, <span class="at">bs =</span> <span class="st">"cc"</span>, <span class="at">k =</span> <span class="dv">12</span>),</span>
+<span id="cb31-2"><a href="#cb31-2" aria-hidden="true" tabindex="-1"></a>         <span class="at">knots =</span> <span class="fu">list</span>(<span class="at">month =</span> <span class="fu">c</span>(<span class="fl">0.5</span>, <span class="fl">12.5</span>)),</span>
+<span id="cb31-3"><a href="#cb31-3" aria-hidden="true" tabindex="-1"></a>         <span class="at">family =</span> <span class="fu">nb</span>(), <span class="at">data =</span> d, <span class="at">method =</span> <span class="st">"REML"</span>)</span>
+<span id="cb31-4"><a href="#cb31-4" aria-hidden="true" tabindex="-1"></a>mu    <span class="ot">&lt;-</span> <span class="fu">fitted</span>(g)</span>
+<span id="cb31-5"><a href="#cb31-5" aria-hidden="true" tabindex="-1"></a>theta <span class="ot">&lt;-</span> g<span class="sc">$</span>family<span class="sc">$</span><span class="fu">getTheta</span>(<span class="cn">TRUE</span>)</span>
+<span id="cb31-6"><a href="#cb31-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb31-7"><a href="#cb31-7" aria-hidden="true" tabindex="-1"></a><span class="co"># exact mean and variance of sqrt(N), N ~ negative binomial</span></span>
+<span id="cb31-8"><a href="#cb31-8" aria-hidden="true" tabindex="-1"></a>support <span class="ot">&lt;-</span> <span class="dv">0</span><span class="sc">:</span><span class="dv">500</span></span>
+<span id="cb31-9"><a href="#cb31-9" aria-hidden="true" tabindex="-1"></a>mom <span class="ot">&lt;-</span> <span class="fu">sapply</span>(mu, <span class="cf">function</span>(m) {</span>
+<span id="cb31-10"><a href="#cb31-10" aria-hidden="true" tabindex="-1"></a>  p  <span class="ot">&lt;-</span> <span class="fu">dnbinom</span>(support, <span class="at">mu =</span> m, <span class="at">size =</span> theta)</span>
+<span id="cb31-11"><a href="#cb31-11" aria-hidden="true" tabindex="-1"></a>  e1 <span class="ot">&lt;-</span> <span class="fu">sum</span>(p <span class="sc">*</span> <span class="fu">sqrt</span>(support))</span>
+<span id="cb31-12"><a href="#cb31-12" aria-hidden="true" tabindex="-1"></a>  <span class="fu">c</span>(<span class="at">f =</span> e1, <span class="at">v =</span> <span class="fu">sum</span>(p <span class="sc">*</span> support) <span class="sc">-</span> e1<span class="sc">^</span><span class="dv">2</span>)</span>
+<span id="cb31-13"><a href="#cb31-13" aria-hidden="true" tabindex="-1"></a>})</span>
+<span id="cb31-14"><a href="#cb31-14" aria-hidden="true" tabindex="-1"></a>f_true <span class="ot">&lt;-</span> mom[<span class="st">"f"</span>, ]</span>
+<span id="cb31-15"><a href="#cb31-15" aria-hidden="true" tabindex="-1"></a>v_true <span class="ot">&lt;-</span> mom[<span class="st">"v"</span>, ]</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<p>The hat matrix pays off again. Because <span class="math inline">\(\hat f = Hy\)</span> is linear in <span class="math inline">\(y\)</span>, and <span class="math inline">\(H\)</span> is not random, the terms have closed forms: <span class="math inline">\(E \hat f = Hf\)</span> and, for independent observations, <span class="math inline">\(\mathrm{Var}\,\hat f(t) = \sum_s H_{ts}^2 \sigma^2_s\)</span>.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb32"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a>decompose <span class="ot">&lt;-</span> <span class="cf">function</span>(X) {</span>
+<span id="cb32-2"><a href="#cb32-2" aria-hidden="true" tabindex="-1"></a>  H <span class="ot">&lt;-</span> <span class="fu">hat_matrix</span>(X)</span>
+<span id="cb32-3"><a href="#cb32-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">c</span>(<span class="at">bias2    =</span> <span class="fu">mean</span>((<span class="fu">drop</span>(H <span class="sc">%*%</span> f_true) <span class="sc">-</span> f_true)<span class="sc">^</span><span class="dv">2</span>),</span>
+<span id="cb32-4"><a href="#cb32-4" aria-hidden="true" tabindex="-1"></a>    <span class="at">variance =</span> <span class="fu">mean</span>(<span class="fu">drop</span>(H<span class="sc">^</span><span class="dv">2</span> <span class="sc">%*%</span> v_true)),</span>
+<span id="cb32-5"><a href="#cb32-5" aria-hidden="true" tabindex="-1"></a>    <span class="at">noise    =</span> <span class="fu">mean</span>(v_true))</span>
+<span id="cb32-6"><a href="#cb32-6" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb32-7"><a href="#cb32-7" aria-hidden="true" tabindex="-1"></a>dec <span class="ot">&lt;-</span> <span class="fu">t</span>(<span class="fu">sapply</span>(Ks, <span class="cf">function</span>(K) <span class="fu">decompose</span>(<span class="fu">harmonic_X</span>(K))))</span>
+<span id="cb32-8"><a href="#cb32-8" aria-hidden="true" tabindex="-1"></a>dec <span class="ot">&lt;-</span> <span class="fu">cbind</span>(<span class="at">K =</span> Ks, dec, <span class="at">total =</span> <span class="fu">rowSums</span>(dec))</span>
+<span id="cb32-9"><a href="#cb32-9" aria-hidden="true" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(dec, <span class="at">digits =</span> <span class="dv">3</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<table class="caption-top table table-sm table-striped small">
+<thead>
+<tr class="header">
+<th style="text-align: right;">K</th>
+<th style="text-align: right;">bias2</th>
+<th style="text-align: right;">variance</th>
+<th style="text-align: right;">noise</th>
+<th style="text-align: right;">total</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0.643</td>
+<td style="text-align: right;">0.006</td>
+<td style="text-align: right;">0.375</td>
+<td style="text-align: right;">1.023</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">0.153</td>
+<td style="text-align: right;">0.011</td>
+<td style="text-align: right;">0.375</td>
+<td style="text-align: right;">0.539</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">0.057</td>
+<td style="text-align: right;">0.017</td>
+<td style="text-align: right;">0.375</td>
+<td style="text-align: right;">0.449</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">0.031</td>
+<td style="text-align: right;">0.023</td>
+<td style="text-align: right;">0.375</td>
+<td style="text-align: right;">0.429</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">0.028</td>
+<td style="text-align: right;">0.028</td>
+<td style="text-align: right;">0.375</td>
+<td style="text-align: right;">0.432</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">0.028</td>
+<td style="text-align: right;">0.034</td>
+<td style="text-align: right;">0.375</td>
+<td style="text-align: right;">0.437</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">0.028</td>
+<td style="text-align: right;">0.037</td>
+<td style="text-align: right;">0.375</td>
+<td style="text-align: right;">0.440</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb33"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb33-1"><a href="#cb33-1" aria-hidden="true" tabindex="-1"></a><span class="fu">matplot</span>(Ks, <span class="fu">cbind</span>(dec[, <span class="fu">c</span>(<span class="st">"bias2"</span>, <span class="st">"variance"</span>, <span class="st">"total"</span>)], loo),</span>
+<span id="cb33-2"><a href="#cb33-2" aria-hidden="true" tabindex="-1"></a>        <span class="at">type =</span> <span class="st">"b"</span>, <span class="at">pch =</span> <span class="dv">1</span><span class="sc">:</span><span class="dv">4</span>, <span class="at">lty =</span> <span class="fu">c</span>(<span class="dv">1</span>, <span class="dv">1</span>, <span class="dv">1</span>, <span class="dv">2</span>), <span class="at">col =</span> <span class="fu">c</span>(<span class="dv">4</span>, <span class="dv">2</span>, <span class="dv">1</span>, <span class="dv">3</span>),</span>
+<span id="cb33-3"><a href="#cb33-3" aria-hidden="true" tabindex="-1"></a>        <span class="at">xlab =</span> <span class="st">"K (harmonic pairs)"</span>, <span class="at">ylab =</span> <span class="st">"mean squared error"</span>)</span>
+<span id="cb33-4"><a href="#cb33-4" aria-hidden="true" tabindex="-1"></a><span class="fu">abline</span>(<span class="at">h =</span> <span class="fu">mean</span>(v_true), <span class="at">lty =</span> <span class="dv">3</span>)</span>
+<span id="cb33-5"><a href="#cb33-5" aria-hidden="true" tabindex="-1"></a><span class="fu">legend</span>(<span class="st">"topright"</span>, <span class="fu">c</span>(<span class="st">"bias^2"</span>, <span class="st">"variance"</span>, <span class="st">"expected test error"</span>,</span>
+<span id="cb33-6"><a href="#cb33-6" aria-hidden="true" tabindex="-1"></a>                     <span class="st">"LOO on real data"</span>, <span class="st">"irreducible"</span>),</span>
+<span id="cb33-7"><a href="#cb33-7" aria-hidden="true" tabindex="-1"></a>       <span class="at">pch =</span> <span class="fu">c</span>(<span class="dv">1</span><span class="sc">:</span><span class="dv">4</span>, <span class="cn">NA</span>), <span class="at">lty =</span> <span class="fu">c</span>(<span class="dv">1</span>, <span class="dv">1</span>, <span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>), <span class="at">col =</span> <span class="fu">c</span>(<span class="dv">4</span>, <span class="dv">2</span>, <span class="dv">1</span>, <span class="dv">3</span>, <span class="dv">1</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="42b-crossval-bv_files/figure-html/unnamed-chunk-11-1.png" class="img-fluid figure-img" width="768"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>Things to notice:</p>
+<ul>
+<li>Bias falls steeply and then <strong>levels off above zero</strong>. More harmonics cannot repair what is wrong elsewhere in the model: the trend is a straight line, and the seasonal amplitude cannot change over time (see below).</li>
+<li>Variance rises roughly in proportion to the number of parameters, about <span class="math inline">\(\sigma^2 p / n\)</span>.</li>
+<li>The total is flat near its minimum. Neighboring values of <span class="math inline">\(K\)</span> are hard to tell apart.</li>
+</ul>
+<section id="check-the-algebra-by-simulation" class="level3">
+<h3 class="anchored" data-anchor-id="check-the-algebra-by-simulation">Check the algebra by simulation</h3>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb34"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb34-1"><a href="#cb34-1" aria-hidden="true" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">1234</span>)</span>
+<span id="cb34-2"><a href="#cb34-2" aria-hidden="true" tabindex="-1"></a>B <span class="ot">&lt;-</span> <span class="dv">2000</span></span>
+<span id="cb34-3"><a href="#cb34-3" aria-hidden="true" tabindex="-1"></a>K <span class="ot">&lt;-</span> <span class="dv">3</span></span>
+<span id="cb34-4"><a href="#cb34-4" aria-hidden="true" tabindex="-1"></a>H <span class="ot">&lt;-</span> <span class="fu">hat_matrix</span>(<span class="fu">harmonic_X</span>(K))</span>
+<span id="cb34-5"><a href="#cb34-5" aria-hidden="true" tabindex="-1"></a>sim_y <span class="ot">&lt;-</span> <span class="cf">function</span>() <span class="fu">sqrt</span>(<span class="fu">rnbinom</span>(n_obs, <span class="at">mu =</span> mu, <span class="at">size =</span> theta))</span>
+<span id="cb34-6"><a href="#cb34-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb34-7"><a href="#cb34-7" aria-hidden="true" tabindex="-1"></a>res <span class="ot">&lt;-</span> <span class="fu">replicate</span>(B, {</span>
+<span id="cb34-8"><a href="#cb34-8" aria-hidden="true" tabindex="-1"></a>  fhat <span class="ot">&lt;-</span> <span class="fu">drop</span>(H <span class="sc">%*%</span> <span class="fu">sim_y</span>())</span>
+<span id="cb34-9"><a href="#cb34-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">c</span>(<span class="fu">mean</span>((<span class="fu">sim_y</span>() <span class="sc">-</span> fhat)<span class="sc">^</span><span class="dv">2</span>), fhat)</span>
+<span id="cb34-10"><a href="#cb34-10" aria-hidden="true" tabindex="-1"></a>})</span>
+<span id="cb34-11"><a href="#cb34-11" aria-hidden="true" tabindex="-1"></a>fits <span class="ot">&lt;-</span> res[<span class="sc">-</span><span class="dv">1</span>, ]</span>
+<span id="cb34-12"><a href="#cb34-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb34-13"><a href="#cb34-13" aria-hidden="true" tabindex="-1"></a><span class="fu">rbind</span>(<span class="at">formula    =</span> <span class="fu">decompose</span>(<span class="fu">harmonic_X</span>(K))[<span class="dv">1</span><span class="sc">:</span><span class="dv">2</span>],</span>
+<span id="cb34-14"><a href="#cb34-14" aria-hidden="true" tabindex="-1"></a>      <span class="at">simulation =</span> <span class="fu">c</span>(<span class="fu">mean</span>((<span class="fu">rowMeans</span>(fits) <span class="sc">-</span> f_true)<span class="sc">^</span><span class="dv">2</span>),</span>
+<span id="cb34-15"><a href="#cb34-15" aria-hidden="true" tabindex="-1"></a>                     <span class="fu">mean</span>(<span class="fu">apply</span>(fits, <span class="dv">1</span>, var))))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>             bias2 variance
+formula    0.03102  0.02273
+simulation 0.03103  0.02248</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb36"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb36-1"><a href="#cb36-1" aria-hidden="true" tabindex="-1"></a><span class="fu">c</span>(<span class="at">formula =</span> <span class="fu">sum</span>(<span class="fu">decompose</span>(<span class="fu">harmonic_X</span>(K))), <span class="at">simulation =</span> <span class="fu">mean</span>(res[<span class="dv">1</span>, ]))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>   formula simulation 
+    0.4285     0.4265 </code></pre>
+</div>
+</div>
+<p>Seeing variance: each grey line below is a fit to a different simulated series. The black line is the truth.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb38"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb38-1"><a href="#cb38-1" aria-hidden="true" tabindex="-1"></a><span class="fu">par</span>(<span class="at">mfrow =</span> <span class="fu">c</span>(<span class="dv">3</span>, <span class="dv">1</span>), <span class="at">mar =</span> <span class="fu">c</span>(<span class="dv">4</span>, <span class="dv">4</span>, <span class="dv">2</span>, <span class="dv">1</span>))</span>
+<span id="cb38-2"><a href="#cb38-2" aria-hidden="true" tabindex="-1"></a>sims <span class="ot">&lt;-</span> <span class="fu">replicate</span>(<span class="dv">30</span>, <span class="fu">sim_y</span>())</span>
+<span id="cb38-3"><a href="#cb38-3" aria-hidden="true" tabindex="-1"></a>show <span class="ot">&lt;-</span> <span class="dv">1</span><span class="sc">:</span><span class="dv">36</span>   <span class="co"># first three years</span></span>
+<span id="cb38-4"><a href="#cb38-4" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> (K <span class="cf">in</span> <span class="fu">c</span>(<span class="dv">1</span>, <span class="dv">3</span>, <span class="dv">6</span>)) {</span>
+<span id="cb38-5"><a href="#cb38-5" aria-hidden="true" tabindex="-1"></a>  F30 <span class="ot">&lt;-</span> <span class="fu">hat_matrix</span>(<span class="fu">harmonic_X</span>(K)) <span class="sc">%*%</span> sims</span>
+<span id="cb38-6"><a href="#cb38-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">matplot</span>(show, F30[show, ], <span class="at">type =</span> <span class="st">"l"</span>, <span class="at">lty =</span> <span class="dv">1</span>, <span class="at">col =</span> <span class="st">"grey70"</span>,</span>
+<span id="cb38-7"><a href="#cb38-7" aria-hidden="true" tabindex="-1"></a>          <span class="at">xlab =</span> <span class="st">"month index"</span>, <span class="at">ylab =</span> <span class="st">"fitted"</span>, <span class="at">main =</span> <span class="fu">paste</span>(<span class="st">"K ="</span>, K),</span>
+<span id="cb38-8"><a href="#cb38-8" aria-hidden="true" tabindex="-1"></a>          <span class="at">ylim =</span> <span class="fu">range</span>(f_true, F30))</span>
+<span id="cb38-9"><a href="#cb38-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">lines</span>(show, f_true[show], <span class="at">lwd =</span> <span class="dv">2</span>)</span>
+<span id="cb38-10"><a href="#cb38-10" aria-hidden="true" tabindex="-1"></a>}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="42b-crossval-bv_files/figure-html/unnamed-chunk-13-1.png" class="img-fluid figure-img" width="864"></p>
+</figure>
+</div>
+</div>
+</div>
+
+
+</section>
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/vjcitn\.github\.io\/2026vjc\/");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+
+
+
+
+<footer class="footer"><div class="nav-footer"><div class="nav-footer-center"><div class="toc-actions d-sm-block d-md-none"><ul><li><a href="https://github.com/vjcitn/2026vjc/blob/main/slides/ml/42b-crossval-bv.qmd" class="toc-action"><i class="bi bi-github"></i>View source</a></li></ul></div></div></div></footer></body></html>
