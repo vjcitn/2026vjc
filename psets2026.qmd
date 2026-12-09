@@ -17,6 +17,7 @@ listing:
       - psets2026/pset-07-lm.qmd
       - psets2026/pset-08-glm.qmd
       - psets2026/pset-09-highdim.qmd
+      - psets2026/pset-10-cnn.qmd
     type: table
     fields: [title, date]
     date-format: "ddd, MMM DD"

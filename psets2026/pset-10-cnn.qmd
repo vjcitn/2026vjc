@@ -1,0 +1,220 @@
+---
+title: "Problem set 10: working with a convolutional neural net"
+date: 2026-12-18
+---
+
+# Overview
+
+If you use AI to help solve any problem, please
+provide information on 1) the model in use, 2) the prompt used to get help,
+3) some comments on what you learned from the encounter.
+
+Solutions to this problem set should be submitted as quarto documents.
+Place the required file in your bst260 repository in folder "solutions" as "pset10.qmd"
+Use the title "BST 260 Problem set 10: Working with a CNN"
+and put your
+name as author in the yaml header.  Ensure that the HTML
+to which your quarto document compiles has a good appearance.
+
+
+## Setup
+
+Update your installation of learnMNIST and restart R.
+```
+pak::pak("vjcitn/learnMNIST")
+```
+You should have version 0.0.5 of learnMNIST installed.
+
+## Unpack Chinese MNIST images
+
+```
+library(learnMNIST)
+packageVersion("learnMNIST") # make sure at least 0.0.3
+dir.create(file.path("~", "CN_MNIST"))
+pa = unpack_imgs(file.path("~", "CN_MNIST"))
+```
+
+**Q1. How many images are present?**
+
+## Get metadata
+
+```
+data(cn_mn_meta)
+head(cn_mn_meta)
+```
+
+**Q2.  What is the character corresponding to `code` 15?**
+
+
+## Visualize some sample images
+
+```
+pas = grep("15.jpg", dir(pa, full=TRUE), value=TRUE) |> head() 
+par(mfrow=c(3,2),mar=c(2,2,2,2))
+library(jpeg)
+for (i in pas) image(readJPEG(i))
+```
+
+**Q3.  What needs to be done to the result of `readJPEG` to make the
+visualizations faithful to the intended orientation of the character?**
+
+## Obtain a matrix of the digitized writing; perform approximate PCA
+
+```
+set.seed(1234)
+pas = dir(pa, full=TRUE)
+inds = sample(seq_len(15000),size=5000)
+m1k = pas[inds]
+met1k = cn_mn_meta[inds,]
+mat1k = do.call(rbind, lapply(m1k, function(x) as.numeric(readJPEG(x))))
+library(irlba)
+pcs = prcomp_irlba(mat1k, 10)
+pairs(pcs$x[,1:4], col=factor(met1k$code), pch=19, cex=.5)
+```
+
+## Run a script that estimates weights for a convolutional neural net
+
+### Concepts of the procedure
+
+The script trains a small convolutional network to recognise 15 handwritten 
+Chinese numerals, from 64 × 64 grayscale images written by 100 people. Below 
+are three diagrams in zoom-out order.  Concepts of the first diagram are subsumed
+in the second, and those of the second are subsumed in the third.
+
+#### The network
+
+![](fig1-features-shape-pipeline.png)
+
+The `torch` code implementing a block:
+```
+conv_block <- function(cin, cout) {
+  nn_sequential(
+    nn_conv2d(cin, cout, 3, padding = 1),
+    nn_batch_norm2d(cout),
+    nn_relu(),
+    nn_max_pool2d(2)
+  )
+}
+```
+
+And implementing the network (the classifier component appears below):
+
+```
+Net <- nn_module(
+  initialize = function(n_classes = 15) {
+    self$features <- nn_sequential(
+      conv_block(1, 32), conv_block(32, 64), conv_block(64, 128),
+      nn_adaptive_avg_pool2d(1)
+    )
+    self$classifier <- nn_sequential(
+      nn_flatten(), nn_dropout(0.3), nn_linear(128, n_classes)
+    )
+  },
+  forward = function(x) self$classifier(self$features(x))
+)
+```
+
+
+#### Operations on each batch
+
+![](fig2-one-batch-round-trip.png)
+
+Torch code: `train_dl` is the "dataloader" providing image data, `opt` is created with
+torch's `optim_adam`.
+
+```
+for (ep in seq_len(epochs)) {
+  net$train()   # enter training mode
+  coro::loop(for (b in train_dl) {
+    xb <- b[[1]]$to(device = device); yb <- b[[2]]$to(device = device)
+    opt$zero_grad()
+    loss <- nnf_cross_entropy(net(xb), yb)
+    loss$backward()
+    opt$step()
+  })
+  v <- evaluate(valid_dl)
+  cat(sprintf("epoch %2d  valid loss %.4f  valid acc %.4f\n", ep, v["loss"], v["acc"]))
+}
+```
+
+
+#### Overall training and evaluation
+
+![](fig3-epoch-training-loop.png)
+
+This is repeated for a prespecified number of epochs and then the model is appraised
+on the test data.
+
+### Task to fit:
+
+This can take a few minutes
+
+```
+ini = ls()
+run_chm()
+aft = ls()
+setdiff(aft, ini) # newly created objects
+```
+
+**Q4.  How many parameters are defined for the 'features' component of
+the fitted network `net`?  This may help:**
+```
+> net$features[[3]][[1]]
+An `nn_module` containing 73,856 parameters.
+
+── Parameters ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+• weight: Float [1:128, 1:64, 1:3, 1:3]
+• bias: Float [1:128]
+```
+
+## Retrieve the feature embedding produced by the network
+
+This code chunk should run after `run_chm()`.
+```
+embed <- function(net, xt, device, batch = 512) {
+  net$eval()
+  out <- list()
+  with_no_grad({
+    for (s in seq(1, xt$size(1), by = batch)) {
+      e <- min(s + batch - 1, xt$size(1))
+      h <- net$features(xt[s:e, .., drop = FALSE]$to(device = device))
+      out[[length(out) + 1]] <- as_array(h$flatten(start_dim = 2)$cpu())
+    }
+  })
+  do.call(rbind, out)
+}
+
+idx <- which(split == "test")                       # from run_chm
+E   <- embed(net, x[idx, .., drop = FALSE], device) # note that `..` is used by the torch package
+dim(E)                      # n x 128
+```
+
+**Q5.  Produce the pairs plot for PC1-PC4 of a principal components analysis of E.
+Color the points with different colors for each character type.**
+
+## Compute the class probabilities for a given image
+
+**Q6.  This code can be used after `run_chm` completes.  BUT you must
+fill in the blank at the bottom in a meaningful way.  Show that the
+image corresponds to the predicted character type (or not).**
+
+
+```
+mu <- mean(1 - pix); s <- sd(1 - pix)        # the constants the training tensor used
+
+prep <- function(path) {
+  m <- readJPEG(path)
+  stopifnot(identical(dim(m), c(64L, 64L)))
+  xi <- torch_tensor(as.vector(m), dtype = torch_float())$view(c(1, 64, 64))
+  xi <- xi$transpose(2, 3)$unsqueeze(2)      # 1 x 1 x 64 x 64, same as training
+  ((1 - xi) - mu) / s
+}
+
+class_probs <- function(path) {
+  net$eval()
+  p <- with_no_grad(nnf_softmax(net(prep(path)$to(device = device)), dim = 2))
+  setNames(as_array(p$cpu())[1, ], labs)     # labs = cn_mn_meta$character[match(1:15, cn_mn_meta$code)]
+}
+
+round(sort(class_probs(__________), decreasing = TRUE)[1:3], 3)
+```
